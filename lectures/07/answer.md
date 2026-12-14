@@ -75,58 +75,78 @@ date: Mon, 14 Dec 2026 02:22:46 GMT
 
 - 気づき・疑問：
 
-## 宿題
 
-<!-- 基礎・実装・発展1・発展2の順に進め、できたところまで書いて提出します。 -->
+1. Actions (log check)
 
-- どこまで進んだか：基礎 / 実装 / 発展1 / 発展2
-- やったこと：
-- 基礎の記録（動作・公開範囲・構成・月額試算。実装・発展1・発展2 は下の欄に書きます）：
-- AI ツールを使った箇所と、自分で確かめた範囲：
-- 気づき・疑問：
+Item	Result
+Time	Using model at 2026-12-14T02:21:53.943 and Bedrock response at 02:21:56.256 (Coordinated Universal Time)
+Model used	us.amazon.nova-lite-v1:0 (the same as model_id in the outputs of Terraform)
+Number of tokens	input 1, output 52, total 53 (usage)
+Execution time	duration 4060.30 milliseconds; billed duration 4343 milliseconds; initialization 282.20 milliseconds (cold start)
+Memory	92 megabytes used of 128 megabytes
+Reply	A greeting ("Hello! How can I assist you today? ..."); stop reason end_turn
 
-### 実装 の記録
+2. Scope of Publication
 
-<!-- 実装まで進んだら書きます。 -->
+Target	Who can use it	Evidence
+Screen (address of the CloudFront distribution)	Anyone who knows the address, without logging in	Static files are served publicly through CloudFront with a redirect to secure hypertext transfer
+Storage bucket of the screen files	Nobody directly; only CloudFront can read it	All four public access block settings are true; access is through the origin access control
+Sign-up	Not open to visitors; only the user created by the administrator can log in	allow_admin_create_user_only = true; one user, aws_cognito_user.allowed[0]
+Application programming interface	The address is reachable from the internet, but POST /chat needs a login token	curl without a token returned HTTP/2 401 with x-amzn-errortype: UnauthorizedException
 
-- 変更したところと理由：
-- plan の差分（最後の行と、変わるリソース）：
-- 変更の前後の結果（同じ質問での違い）：
-- 戻し方と、戻した結果：
+What cannot be done without logging in: sending a question to the chat endpoint and receiving an answer from the model. Therefore an anonymous visitor cannot cause charges for Bedrock. Only the OPTIONS method (cross-origin resource sharing check) needs no authorization, and the allowed origin is *.
 
-### 発展1 の記録
+3. Structure
 
-<!-- 発展1 まで進んだら書きます。API キーは書きません。 -->
+The roles of the application and the Terraform resources that correspond to them (taken from the plan; check the names against the output of terraform state list and the table in problem.md).
 
-- 接続先と、使ったモデル：
-- API の仕様（認証・リクエストとレスポンスの形）：
-- API キーの渡し方：
-- 観測した失敗と、その原因・修正の根拠：
-- 動作の結果（Lambda のログなど）：
-- 元に戻した結果（発展2 に進む場合。plan の最後の行と、ログの `Using model:`）：
+Role	Resource
+Storage of the screen files	aws_s3_bucket.website, aws_s3_object.index_html, aws_s3_object.frontend[...], aws_s3_object.config_js, aws_s3_bucket_public_access_block.website, aws_s3_bucket_policy.website
+Delivery of the screen to the public	aws_cloudfront_distribution.website, aws_cloudfront_origin_access_control.website
+Login (authentication)	aws_cognito_user_pool.chatbot, aws_cognito_user_pool_client.chatbot, aws_cognito_user.allowed[0]
+Entrance of the application programming interface	aws_api_gateway_rest_api.chatbot, aws_api_gateway_resource.chat, aws_api_gateway_method.chat_post, aws_api_gateway_integration.chat_post, aws_api_gateway_authorizer.cognito, aws_api_gateway_deployment.chatbot, aws_api_gateway_stage.prod, and the OPTIONS and gateway response resources for cross-origin resource sharing
+Processing of a question	aws_lambda_function.chat, aws_lambda_permission.api_gateway
+Permission of the function	aws_iam_role.chat_lambda, aws_iam_role_policy.chat_lambda_bedrock, aws_iam_role_policy_attachment.chat_lambda_basic
+Record of the operation (log)	aws_cloudwatch_log_group.chat_lambda
+Generation of the answer	Amazon Bedrock model us.amazon.nova-lite-v1:0, called from the Lambda function (not a Terraform resource)
 
-### 発展2 の記録
+4. Monthly Estimate (before subtracting the free usage limits)
 
-<!-- 発展2 まで進んだら書きます。plan やログは、必要な部分を貼り付けてかまいません（アカウント ID・メールアドレスは伏せます。plan は STEP 3 の手順 5 のコマンドの結果から貼ります）。 -->
+Assumptions:
 
-- 2-1 判断の基準（Green を出す前に決めたもの）：
-- 2-1 Green の変更：
-- 2-1 各段階の plan の最後の行（エイリアス化・カナリア・切り替え・切り戻し）：
-- 2-1 カナリアの結果（バージョンごとの回数、ログで見た違い）：
-- 2-1 切り替えたか、切り戻したか、その理由：
-- 2-1 切り戻しにかかった時間：
-- 2-1 Terraform を通さずに切り戻したときの plan と、どちらにそろえたか：
-- 2-2 使った AI と、指示（貼り付け）：
-- 2-2 ① デプロイの報告と、自分の判断：
-- 2-2 ② カナリアの状況の報告と、自分の判断：
-- 2-2 ③ 切り替えの報告と、自分の判断：
-- 2-2 AI の誤り・ルールに反した動き、自分で行った 2-1 との違い：
+Usage: 100 users x 10 questions per day x 20 days = 20,000 questions per month.
+Tokens per question: input 1 and output 52, taken from the log of Step 5 (a longer conversation would increase the input tokens).
+Unit price of the model (on-demand): $0.06 per 1,000,000 input tokens and $0.24 per 1,000,000 output tokens, taken from a price list compiled by a third party (dated December 9, 2026); confirm it on the Amazon Bedrock pricing page.
 
-## 片付け
+Monthly inference: 20,000 x (1 x $0.06 / 1,000,000 + 52 x $0.24 / 1,000,000) = 20,000 x $0.00001254 = $0.2508.
 
-<!-- 宿題まで書き終え、もう AWS を使わないと決めたときに片付けて、この欄を書いて push します。
-     期限を過ぎても発展を続ける場合は「後で行う」を選んで予定の時期を書き、片付けたらこの欄を書き直して push します。 -->
+Other services:
 
-- 片付けの状況：済 / 後で行う（予定の時期：　　）
-- `terraform destroy` の最後の行：
-- state 用のバケットの削除（`delete-state-bucket.sh` の最後の行。バケット名に含まれるアカウント ID は伏せます）：
+Service	Calculation	Amount
+Lambda	4.343 seconds x 0.125 gigabytes = 0.542875 gigabyte-seconds per question; x 20,000 = 10,857.5 gigabyte-seconds x $0.0000166667 = $0.181; requests 20,000 x $0.20 / 1,000,000 = $0.004 (x86 assumed)	$0.185
+API Gateway (REST)	20,000 calls x $3.50 / 1,000,000 (if the OPTIONS calls are also counted, this doubles)	$0.07
+CloudFront	Assumed one visit per user per day (2,000 visits) x 4 files = 8,000 requests x $0.0100 / 10,000; data transfer not measured and not included	$0.008
+S3	A few small files, and at most 8,000 read requests x $0.0004 / 1,000	less than $0.01
+CloudWatch Logs	Assumed 1 kilobyte per question x 20,000 = about 0.02 gigabytes x $0.50 per gigabyte	$0.01
+
+Total: about $0.53 per month ($0.25 for inference and about $0.28 for the other services). Amazon Cognito is not included because it is not in the list of this task.
+
+Conditions of the free usage limits (checked separately and not subtracted above):
+
+Lambda: 1,000,000 requests and 400,000 gigabyte-seconds per month, with no expiry.
+API Gateway: 1,000,000 REST calls per month, for new customers for up to 12 months.
+CloudFront: 1 terabyte of data transfer and 10,000,000 requests per month.
+CloudWatch Logs: 5 gigabytes of ingestion per month.
+Bedrock inference: no free usage limit was found.
+
+
+Observations
+
+Inference is the largest cost ($0.2508 of about $0.53). Lambda is second because each question takes about 4 seconds, and the function is billed while it waits for the model.
+The free usage limits would cover most services at this volume, so the real bill would be mostly Bedrock inference.
+The rejected request still carried access-control-allow-origin: *, so a browser can read the error.
+
+Questions
+
+How quickly do the input tokens and the cost grow as a conversation continues and earlier messages are sent again?
+Should the allowed origin * be restricted to the address of the CloudFront distribution, and what would change in the Terraform configuration?
